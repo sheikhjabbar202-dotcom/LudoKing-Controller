@@ -237,15 +237,61 @@
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
-        <!-- FIXED DICE section -->
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- Dice plan: pick a colour, then a number -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="FIXED DICE — PICK A NUMBER, THAT NUMBER WILL COME EVERY TIME"
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/btnColorRed"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="4dp"
+                android:backgroundTint="#DC2626"
+                android:text="RED"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnColorGreen"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="4dp"
+                android:backgroundTint="#059669"
+                android:text="GREEN"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnColorYellow"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="4dp"
+                android:backgroundTint="#D97706"
+                android:text="YELLOW"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnColorBlue"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="4dp"
+                android:backgroundTint="#2563EB"
+                android:text="BLUE"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvPlan"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
             android:textColor="#FCD34D"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="6dp" />
+            android:textSize="12sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -325,6 +371,39 @@
                 android:textSize="18sp"
                 android:textStyle="bold" />
         </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etPreset"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:hint="Preset, e.g. 6,3,5"
+                android:inputType="phone"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#8794AB" />
+
+            <Button
+                android:id="@+id/btnSavePreset"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:backgroundTint="#7C3AED"
+                android:text="SAVE"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnRandom"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginBottom="6dp"
+            android:backgroundTint="#475569"
+            android:text="RANDOM (FAIR PLAY)"
+            android:textColor="#FFFFFF" />
 
         <Button
             android:id="@+id/btnRollDice"

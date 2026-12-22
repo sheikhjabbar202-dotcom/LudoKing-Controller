@@ -46,16 +46,15 @@ public class ControllerActivity extends AppCompatActivity {
     private final GameDiscovery discovery = new GameDiscovery();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private Integer selectedFixedDice = null;
+    /** Colour being edited, and colour whose turn it is (-1 = not known yet). */
+    private int editColor = 0;
+    private int turnColor = -1;
     private int selectedPieceIndex = 0;
-    private boolean selectedDiceIsFixed = false;
 
     /** AUTO-MOVE: game moves the best piece by itself after every roll. */
     private boolean autoMoveEnabled = false;
     /** Whether the CONNECTED banner is visible on the game screen. */
     private boolean bannerVisible = true;
-    /** Guards against the game's unlock confirmation racing a local lock. */
-    private boolean pendingLocalLock = false;
 
     /** True while we are connecting automatically (localhost → Wi-Fi discovery). */
     private boolean autoMode = false;
@@ -179,21 +178,35 @@ public class ControllerActivity extends AppCompatActivity {
         for (int i = 0; i < diceBtns.length; i++) {
             final int diceVal = i + 1;
             diceBtns[i].setOnClickListener(v -> {
-                if (selectedFixedDice != null && selectedFixedDice == diceVal) {
-                    // Same number tapped again → unlock (back to random rolls).
-                    selectedFixedDice = null;
-                    pendingLocalLock = false;
-                    setFixedDiceOnGame(null);
-                    updateDiceButtonsUi();
-                    return;
-                }
-                selectedFixedDice = diceVal;
-                pendingLocalLock = true;
-                updateDiceButtonsUi();
-                setFixedDiceOnGame(diceVal);
-                rollNow(); // tap = roll, no extra button press needed
+                // Tap the same number again to make this colour random.
+                DicePlan.setFixed(editColor, DicePlan.next(editColor) == diceVal ? 0 : diceVal);
+                planChanged();
             });
         }
+
+        int[] tabIds = {R.id.btnColorRed, R.id.btnColorGreen, R.id.btnColorYellow, R.id.btnColorBlue};
+        for (int i = 0; i < tabIds.length; i++) {
+            final int c = i;
+            findViewById(tabIds[i]).setOnClickListener(v -> {
+                editColor = c;
+                updateDiceButtonsUi();
+            });
+        }
+
+        EditText etPreset = findViewById(R.id.etPreset);
+        findViewById(R.id.btnSavePreset).setOnClickListener(v -> {
+            int n = DicePlan.setPreset(editColor, etPreset.getText().toString());
+            Toast.makeText(this, n + " preset numbers for " + DicePlan.COLORS[editColor],
+                    Toast.LENGTH_SHORT).show();
+            etPreset.setText("");
+            planChanged();
+        });
+
+        findViewById(R.id.btnRandom).setOnClickListener(v -> {
+            DicePlan.allRandom();
+            planChanged();
+        });
+        updateDiceButtonsUi();
 
         btnRollDice.setOnClickListener(v -> rollNow());
 
@@ -253,24 +266,27 @@ public class ControllerActivity extends AppCompatActivity {
         });
     }
 
-    /** Locks (value 1-6) or clears (null) the fixed dice on the game — sticky. */
-    private void setFixedDiceOnGame(Integer value) {
+    /** Sends the number planned for the current player to the game. */
+    private void setFixedDiceOnGame(int value) {
         try {
             JSONObject params = new JSONObject();
-            params.put(Commands.FIELD_VALUE, value == null ? 0 : value);
+            params.put(Commands.FIELD_VALUE, value);
             client.sendCommand(Commands.SET_FIXED_DICE, params);
-            pendingLocalLock = (value != null);
         } catch (Exception ignored) {
         }
     }
 
-    /** Rolls the dice on the game: fixed number if locked, otherwise random. */
+    private void planChanged() {
+        updateDiceButtonsUi();
+        if (client.isPaired() && turnColor >= 0) setFixedDiceOnGame(DicePlan.next(turnColor));
+    }
+
+    /** Rolls with the current player's planned number, or randomly. */
     private void rollNow() {
         try {
             JSONObject params = new JSONObject();
-            if (selectedFixedDice != null) {
-                params.put(Commands.FIELD_VALUE, selectedFixedDice);
-            }
+            int value = DicePlan.next(turnColor);
+            if (value > 0) params.put(Commands.FIELD_VALUE, value);
             client.sendCommand(Commands.ROLL_DICE, params);
         } catch (Exception ignored) {
         }
@@ -405,21 +421,20 @@ public class ControllerActivity extends AppCompatActivity {
     private void updateDiceButtonsUi() {
         Button[] diceBtns = new Button[]{btnDice1, btnDice2, btnDice3, btnDice4, btnDice5, btnDice6};
         for (int i = 0; i < diceBtns.length; i++) {
-            boolean selected = selectedFixedDice != null && selectedFixedDice == (i + 1);
+            boolean selected = DicePlan.next(editColor) == i + 1;
             diceBtns[i].setBackgroundColor(Color.parseColor(selected ? "#10B981" : "#334155"));
             diceBtns[i].setTextColor(Color.parseColor(selected ? "#FFFFFF" : "#CBD5E1"));
         }
-        if (selectedFixedDice != null) {
-            btnRollDice.setText("ROLL  " + selectedFixedDice + "  (LOCKED)");
-            btnRollDice.setBackgroundColor(Color.parseColor("#059669"));
-            tvFixedBadge.setVisibility(android.view.View.VISIBLE);
-            tvFixedBadge.setText("FIXED: " + selectedFixedDice);
-            tvFixedBadge.setBackgroundColor(Color.parseColor("#10B981"));
-        } else {
-            btnRollDice.setText("ROLL DICE");
-            btnRollDice.setBackgroundColor(Color.parseColor("#10B981"));
-            tvFixedBadge.setVisibility(android.view.View.GONE);
+        int[] tabIds = {R.id.btnColorRed, R.id.btnColorGreen, R.id.btnColorYellow, R.id.btnColorBlue};
+        for (int i = 0; i < tabIds.length; i++) {
+            findViewById(tabIds[i]).setAlpha(i == editColor ? 1f : 0.4f);
         }
+        ((TextView) findViewById(R.id.tvPlan)).setText(DicePlan.describe());
+
+        int value = DicePlan.next(turnColor);
+        btnRollDice.setText(value > 0 ? "ROLL " + value : "ROLL (RANDOM)");
+        tvFixedBadge.setVisibility(value > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+        tvFixedBadge.setText("NEXT: " + value);
     }
 
     private static final String[] PIECE_COLORS = {"RED", "GREEN", "YELLOW", "BLUE"};
@@ -554,6 +569,9 @@ public class ControllerActivity extends AppCompatActivity {
             case Events.DICE_ROLLED: {
                 int dice = payload.optInt(Events.FIELD_DICE, 0);
                 if (dice > 0) tvDiceValue.setText(String.valueOf(dice));
+                if (!OverlayService.isRunning) {
+                    DicePlan.used(DicePlan.indexOf(payload.optString(Events.FIELD_TURN, "")), dice);
+                }
                 break;
             }
             case Events.STATE_UPDATE: {
@@ -565,20 +583,15 @@ public class ControllerActivity extends AppCompatActivity {
                     int d = state.optInt("dice", 0);
                     if (d > 0) tvDiceValue.setText(String.valueOf(d));
 
-                    // Sticky fixed dice: sync the lock state from the game.
-                    boolean fixed = state.optBoolean("fixedDice", false);
-                    int fixedValue = state.optInt("fixedValue", 0);
-                    Integer gameFixed = (fixed && fixedValue >= 1 && fixedValue <= 6)
-                            ? fixedValue : null;
-                    if (gameFixed != null && !gameFixed.equals(selectedFixedDice)) {
-                        selectedFixedDice = gameFixed;
-                        updateDiceButtonsUi();
-                    } else if (gameFixed == null && state.has("fixedDice")
-                            && !state.optBoolean("fixedDice", false)
-                            && !pendingLocalLock) {
-                        // Game confirmed the unlock — clear local selection.
-                        selectedFixedDice = null;
-                        updateDiceButtonsUi();
+                    // Keep the game's number matched to the current player's plan.
+                    turnColor = DicePlan.indexOf(turn);
+                    updateDiceButtonsUi();
+                    int actual = state.optBoolean("fixedDice", false)
+                            ? state.optInt("fixedValue", 0) : 0;
+                    // When the overlay is running, it does the sending.
+                    if (!OverlayService.isRunning && turnColor >= 0
+                            && actual != DicePlan.next(turnColor)) {
+                        setFixedDiceOnGame(DicePlan.next(turnColor));
                     }
 
                     boolean paused = state.optBoolean("paused", false);

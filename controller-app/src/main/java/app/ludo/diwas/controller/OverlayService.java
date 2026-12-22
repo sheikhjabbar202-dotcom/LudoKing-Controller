@@ -69,7 +69,7 @@ public class OverlayService extends Service {
     private TextView tvStatus, tvInfo, tvFixedBadge;
     private LinearLayout collapsibleContent;
     private Button ovRoll, ovAutoMove, ovBanner;
-    private Integer selectedDice = null;
+    private int turnColor = -1;
     private int selectedPiece = 0;
     private boolean minimized = false;
 
@@ -181,19 +181,24 @@ public class OverlayService extends Service {
         for (int i = 0; i < diceButtons.length; i++) {
             final int value = i + 1;
             diceButtons[i].setOnClickListener(v -> {
-                selectedDice = (selectedDice != null && selectedDice == value) ? null : value;
+                if (turnColor < 0) return;
+                DicePlan.setFixed(turnColor, DicePlan.next(turnColor) == value ? 0 : value);
                 updateDiceUi(diceButtons);
+                sendPlanned();
             });
         }
 
-        // FIXED DICE roll: the queued number WILL come on the game dice.
+        overlayView.findViewById(R.id.ovRandom).setOnClickListener(v -> {
+            DicePlan.allRandom();
+            updateDiceUi(diceButtons);
+            sendPlanned();
+        });
+
         ovRoll.setOnClickListener(v -> {
             JSONObject params = new JSONObject();
             try {
-                if (selectedDice != null) {
-                    params.put(Commands.FIELD_VALUE, selectedDice);
-                    params.put(Commands.FIELD_FIXED, true);
-                }
+                int planned = DicePlan.next(turnColor);
+                if (planned > 0) params.put(Commands.FIELD_VALUE, planned);
             } catch (Exception ignored) {
             }
             client.sendCommand(Commands.ROLL_DICE, params);
@@ -313,22 +318,32 @@ public class OverlayService extends Service {
     }
 
     private void updateDiceUi(Button[] diceButtons) {
+        int value = DicePlan.next(turnColor);
         for (int i = 0; i < diceButtons.length; i++) {
-            boolean selected = selectedDice != null && selectedDice == (i + 1);
+            boolean selected = value == i + 1;
             diceButtons[i].setBackgroundColor(Color.parseColor(selected ? "#10B981" : "#334155"));
             diceButtons[i].setTextColor(Color.parseColor(selected ? "#FFFFFF" : "#CBD5E1"));
         }
-        if (selectedDice == null) {
-            ovRoll.setText("ROLL");
-            ovRoll.setBackgroundColor(Color.parseColor("#10B981"));
-            tvFixedBadge.setVisibility(View.GONE);
-        } else {
-            ovRoll.setText("ROLL " + selectedDice + " (LOCKED)");
-            ovRoll.setBackgroundColor(Color.parseColor("#059669"));
-            tvFixedBadge.setVisibility(View.VISIBLE);
-            tvFixedBadge.setText("FIXED: " + selectedDice);
-            tvFixedBadge.setBackgroundColor(Color.parseColor("#10B981"));
+        ovRoll.setText(value > 0 ? "ROLL " + value : "ROLL (RANDOM)");
+        tvFixedBadge.setVisibility(value > 0 ? View.VISIBLE : View.GONE);
+        tvFixedBadge.setText("NEXT: " + value);
+    }
+
+    private void sendPlanned() {
+        if (!client.isPaired() || turnColor < 0) return;
+        try {
+            JSONObject p = new JSONObject();
+            p.put(Commands.FIELD_VALUE, DicePlan.next(turnColor));
+            client.sendCommand(Commands.SET_FIXED_DICE, p);
+        } catch (Exception ignored) {
         }
+    }
+
+    private Button[] overlayDice() {
+        int[] ids = {R.id.ovDice1, R.id.ovDice2, R.id.ovDice3, R.id.ovDice4, R.id.ovDice5, R.id.ovDice6};
+        Button[] b = new Button[ids.length];
+        for (int i = 0; i < ids.length; i++) b[i] = overlayView.findViewById(ids[i]);
+        return b;
     }
 
     private void updateAutoMoveUi() {
@@ -442,6 +457,8 @@ public class OverlayService extends Service {
                 tvInfo.setText("Turn: " + payload.optString(Events.FIELD_TURN, "?").toUpperCase());
                 break;
             case Events.DICE_ROLLED:
+                DicePlan.used(DicePlan.indexOf(payload.optString(Events.FIELD_TURN, "")),
+                        payload.optInt(Events.FIELD_DICE, 0));
                 tvInfo.setText("Turn: " + payload.optString(Events.FIELD_TURN, "?").toUpperCase()
                         + " • Dice: " + payload.optInt(Events.FIELD_DICE, 0));
                 break;
@@ -465,6 +482,12 @@ public class OverlayService extends Service {
                         text += " • FIXED " + state.optInt("fixedValue", 0);
                     }
                     tvInfo.setText(text);
+
+                    turnColor = DicePlan.indexOf(state.optString("turn", ""));
+                    updateDiceUi(overlayDice());
+                    int actual = state.optBoolean("fixedDice", false)
+                            ? state.optInt("fixedValue", 0) : 0;
+                    if (turnColor >= 0 && actual != DicePlan.next(turnColor)) sendPlanned();
 
                     // Keep toggles in sync with the game's actual state.
                     if (state.has("autoMove")) {

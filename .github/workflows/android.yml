@@ -1,6 +1,7 @@
 name: Android CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -30,3 +31,10 @@ jobs:
         run: chmod +x gradlew
       - name: Build both modules
         run: ./gradlew assembleDebug --no-daemon
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ludo-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            controller-app/build/outputs/apk/debug/*.apk

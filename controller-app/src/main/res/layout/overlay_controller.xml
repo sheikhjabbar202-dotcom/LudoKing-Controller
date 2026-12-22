@@ -175,6 +175,16 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/ovRandom"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="6dp"
+            android:backgroundTint="#475569"
+            android:text="RANDOM (FAIR PLAY)"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+
         <!-- Fixed badge + Roll + move -->
         <LinearLayout
             android:layout_width="match_parent"
